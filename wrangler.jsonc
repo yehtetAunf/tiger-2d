@@ -9,9 +9,7 @@
     "TURNSTILE_SITE_KEY": "REPLACE_WITH_TIGER_SITE_KEY"
   },
   "triggers": {
-    "crons": [
-      "* * * * *"
-    ]
+    "crons": ["* * * * *"]
   },
   "assets": {
     "directory": "./public",
@@ -31,7 +29,7 @@
     {
       "binding": "DB",
       "database_name": "tiger-2d-db",
-      "database_id": "REPLACE_WITH_TIGER_D1_ID"
+      "database_id": "27e07003-7c06-4e60-9557-d70ba4015558"
     }
   ]
 }
