@@ -2318,6 +2318,17 @@ html,body,.app-viewport{background:#030415!important;color:white!important}.app-
 /* Reference artwork with real, independently updated data fields. */
 .app-shell{width:100%!important;max-width:753px!important;transform:none!important;min-height:0!important;background:#050509!important;container-type:inline-size;padding:0!important}
 .app-viewport{height:auto!important;overflow:visible!important}.top{position:absolute;inset:0 0 auto;height:0;min-height:0;padding:0;z-index:5;display:block}.brand{display:none}.status{position:absolute;left:58.5%;top:2.65cqw;width:23%;height:8cqw;padding:0!important;border:0!important;border-radius:0!important;background:#080808!important;box-shadow:none!important;font-size:3.1cqw!important;gap:1cqw}.status-dot{width:1.5cqw;height:1.5cqw}.wrap{padding:0!important;position:relative;aspect-ratio:753/1536;background:url('/tiger-layout.png') center top/100% 100% no-repeat!important;overflow:visible}.wrap::after{display:none}.hero-card{position:absolute;inset:0;display:block;padding:0;pointer-events:none}.market{position:absolute;inset:0;display:block;background:none!important}.market-box,.market-box:first-child,.market-box:last-child{position:absolute;top:10.1%;height:2.7%;width:21%;padding:0!important;border:0!important;border-radius:0!important;background:#000!important;display:grid;place-items:center;box-shadow:none!important}.market-box:first-child{left:22%}.market-box:last-child{left:70.5%;width:24%}.market-head{display:none}.market-value{font-size:4.2cqw!important;white-space:nowrap;line-height:1!important}.result-stage{position:absolute;inset:20.3% auto auto 35%;width:30%;height:10%;display:grid;place-items:center}.result-orbit{width:100%!important;height:100%!important;aspect-ratio:auto!important;background:none!important;border:0!important;box-shadow:none!important}.result-orbit::before{display:none!important}.big{font-size:23cqw!important;line-height:1!important;margin:0!important;letter-spacing:-.7cqw!important}.updated{position:absolute;left:24%;top:37.5%;width:54%;height:3%;padding:0!important;display:grid;place-items:center;border:0!important;border-radius:0!important;background:#000!important;font-size:3.6cqw!important;min-height:0;white-space:nowrap}.updated::before,.updated.show-publish-check::before{display:none!important}.round-grid{position:absolute;inset:0;display:block;margin:0!important;pointer-events:none}.round-card,.round-card.tone-1,.round-card.tone-2,.round-card.tone-3,.round-card.tone-4,.round-card.tone-5,.round-card.tone-6{position:absolute;width:18%;height:6.4%;aspect-ratio:auto;padding:0!important;border:0!important;border-radius:0!important;background:#000!important;box-shadow:none!important;display:grid;place-items:center;overflow:visible}.round-card::before,.round-time{display:none!important}.round-number,.round-number.waiting{font-size:13cqw!important;line-height:1!important;margin:0!important;letter-spacing:-.3cqw!important}.round-card:nth-child(odd){left:18.3%}.round-card:nth-child(even){left:64.2%}.round-card:nth-child(-n+2){top:48.9%}.round-card:nth-child(n+3):nth-child(-n+4){top:63.6%}.round-card:nth-child(n+5){top:78.3%}.tiger-footer{display:none}.source-note{position:absolute;top:100%;width:100%;margin:0;border-radius:0;font-size:2.7cqw;padding:1.5cqw 0}.bottom-actions{position:absolute;top:103%;left:5%;width:90%;margin:0;padding:0 0 12px}.app-shell{padding-bottom:20cqw!important}.status-detail{display:none!important}
+
+/* Fit complete artwork and history within the visible browser viewport. */
+.app-shell{width:min(100%,753px,calc((100dvh - 8px) / 2.26))!important;position:relative!important;padding-bottom:0!important;margin:0 auto!important;transform:none!important}
+.app-viewport{height:auto!important;overflow:visible!important}
+.source-note{position:relative!important;top:auto!important;left:auto!important;transform:none!important;margin:0!important;order:1}
+.wrap{display:block!important;overflow:visible!important;margin:0!important}
+.wrap>.source-note{position:absolute!important;top:100%!important;left:0!important;height:5cqw;box-sizing:border-box;font-size:2.4cqw!important;padding:0!important;display:grid;place-items:center}
+.bottom-actions{top:calc(100% + 5cqw)!important;padding:0!important;margin:0!important}
+.history-button{min-height:8cqw!important;height:8cqw!important;padding:0!important;margin:0!important;font-size:3cqw!important}
+.app-shell{padding-bottom:14cqw!important}
+.round-card,.round-card.tone-1,.round-card.tone-2,.round-card.tone-3,.round-card.tone-4,.round-card.tone-5,.round-card.tone-6{background:transparent!important}
 </style>
 </head>
 <body oncopy="return false" oncut="return false" oncontextmenu="return false" onselectstart="return false" ondragstart="return false">
@@ -2428,45 +2439,11 @@ function esc(value){
 function fitPublicAppToViewport(force){
   var viewport=document.getElementById("appViewport");
   var shell=document.getElementById("appShell");
-  if(!viewport||!shell){return}
-  var mobile=window.matchMedia("(max-width: 600px) and (orientation: portrait)").matches;
-  if(window.publicFitDone&&!force){return}
-
-  shell.style.transform="none";
-  shell.style.width="min(100%,820px)";
-  shell.style.maxWidth="820px";
+  if(!viewport||!shell)return;
   viewport.style.height="auto";
   document.body.classList.remove("screen-fitted");
-  if(!mobile){
-    window.publicFitDone=true;
-    window.publicFitWidth=window.innerWidth;
-    return;
-  }
-
-  requestAnimationFrame(function(){
-    // Fit once to the initial phone viewport so the whole app remains visible.
-    // Do not recompute on live-data polling or browser-bar height changes; that
-    // was the source of the whole-screen jump/jitter.
-    var vv=window.visualViewport;
-    var available=Math.max(360,Math.floor((vv?vv.height:window.innerHeight)-2));
-    var natural=Math.max(1,shell.scrollHeight);
-    var scale=Math.min(1,available/natural);
-    function applyWidth(nextScale){
-      shell.style.width=(100/nextScale)+"%";
-      shell.style.maxWidth=(820/nextScale)+"px";
-    }
-    applyWidth(scale);
-    requestAnimationFrame(function(){
-      natural=Math.max(1,shell.scrollHeight);
-      scale=Math.min(1,available/natural);
-      applyWidth(scale);
-      shell.style.transform="scale("+scale+")";
-      viewport.style.height=Math.ceil(natural*scale)+"px";
-      document.body.classList.toggle("screen-fitted",scale<0.999);
-      window.publicFitDone=true;
-      window.publicFitWidth=window.innerWidth;
-    });
-  });
+  window.publicFitDone=true;
+  window.publicFitWidth=window.innerWidth;
 }
 function scheduleFitPublicApp(force){
   if(window.publicFitDone&&!force){return}
