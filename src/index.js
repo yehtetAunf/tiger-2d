@@ -1075,12 +1075,16 @@ async function getMarketData() {
   if (marketCache && Date.now() - marketCache.at < 10000) return marketCache.data;
   if (!marketPending) marketPending = (async () => {
     try {
-      const response = await fetch("https://data-api.binance.vision/api/v3/ticker/24hr?symbol=ETHUSDT", {signal: AbortSignal.timeout(5000)});
+      const response = await fetch("https://api.kraken.com/0/public/Ticker?pair=ETHUSD", {signal: AbortSignal.timeout(5000)});
       if (!response.ok) throw new Error("Market HTTP " + response.status);
-      const ticker = await response.json();
-      if (ticker.symbol !== "ETHUSDT" || !Number.isFinite(Number(ticker.lastPrice)) || Number(ticker.lastPrice) <= 0 || !Number.isFinite(Number(ticker.volume)) || Number(ticker.volume) <= 0) throw new Error("Invalid market data");
-      const set = Number(ticker.lastPrice).toFixed(2);
-      const value = Number(ticker.volume).toFixed(2);
+      const payload = await response.json();
+      if (!Array.isArray(payload.error) || payload.error.length) throw new Error("Kraken API: " + JSON.stringify(payload.error));
+      const ticker = payload.result?.XETHZUSD ?? payload.result?.ETHUSD;
+      const price = Number(ticker?.c?.[0]);
+      const volume = Number(ticker?.v?.[1]);
+      if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(volume) || volume <= 0) throw new Error("Invalid Kraken market data");
+      const set = price.toFixed(2);
+      const value = volume.toFixed(2);
       const data = {set, value, result: calculate2D(set,value), status:"market", updatedAt:yangonNowText(), resumeAtMs:0};
       marketCache = {at:Date.now(),data};
       return data;
@@ -2378,7 +2382,7 @@ html,body,.app-viewport{background:#030415!important;color:white!important}.app-
     <span id="statusText">LOADING</span><span class="status-wave">⌁</span><span class="status-dot"></span>
   </div>
 </header>
-<main class="wrap"><div class="source-note">ETH/USDT PRICE &amp; 24H VOLUME · ADMIN RESULTS SEPARATE · NOT SET</div>
+<main class="wrap"><div class="source-note">KRAKEN ETH/USD PRICE &amp; 24H VOLUME · ADMIN RESULTS SEPARATE · NOT SET</div>
   <section class="hero-card">
     <div class="update-label"><span class="clock-icon" aria-hidden="true"></span>LAST UPDATED</div>
     <div id="statusDetail" class="status-detail"></div>
