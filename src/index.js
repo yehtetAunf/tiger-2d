@@ -2336,7 +2336,7 @@ html,body,.app-viewport{background:#030415!important;color:white!important}.app-
 .wrap>.source-note{height:20px!important;font-size:clamp(8px,2.4cqw,12px)!important}
 .bottom-actions{top:calc(100% + 20px)!important}
 .history-button{height:32px!important;min-height:32px!important}
-.status{top:1.3dvh!important;height:4dvh!important;font-size:min(3.1cqw,1.8dvh)!important}
+.status{left:58.7%!important;top:calc((100dvh - 56px) * 0.029)!important;width:23.1%!important;height:calc((100dvh - 56px) * 0.032)!important;background:transparent!important;display:flex!important;align-items:center!important;justify-content:center!important;gap:.65cqw!important;font-size:min(2.65cqw,1.65dvh)!important;line-height:1!important;box-sizing:border-box!important}.status-dot{flex:none!important;width:1.35cqw!important;height:1.35cqw!important}
 .big{font-size:min(23cqw,11dvh)!important}
 .round-number,.round-number.waiting{font-size:min(13cqw,6dvh)!important}
 .updated{font-size:min(3.6cqw,1.8dvh)!important}
