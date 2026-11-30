@@ -1558,22 +1558,167 @@ async function timingSafeTextEqual(first, second) {
   return difference === 0;
 }
 
-async function checkAdminPassword(request, env) {
-  if (!env.ADMIN_PASSWORD) {
-    return {
-      success: false,
-      message: "ADMIN_PASSWORD Secret မရှိသေးပါ"
-    };
+const ADMIN_HASH_KEY = "admin_password_hash_v1";
+async function ensureSettingsTable(env) { await env.DB.prepare("CREATE TABLE IF NOT EXISTS settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL)").run(); }
+async function passwordHash(password, saltHex, iterations = 10000) {
+  const cleanSalt = String(saltHex || "").trim();
+
+  if (!/^[0-9a-fA-F]{32}$/.test(cleanSalt)) {
+    throw new Error("Invalid password salt");
   }
 
-  const password = request.headers.get("X-Admin-Password") || "";
-  const valid = password
-    ? await timingSafeTextEqual(password, env.ADMIN_PASSWORD)
-    : false;
+  const rounds = Number(iterations);
+  if (!Number.isInteger(rounds) || rounds < 1) {
+    throw new Error("Invalid password iterations");
+  }
 
-  return valid
-    ? { success: true }
-    : { success: false, message: "Admin password မှားနေပါတယ်" };
+  const salt = new Uint8Array(
+    cleanSalt.match(/../g).map(function(x) {
+      return parseInt(x, 16);
+    })
+  );
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(String(password)),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      salt: salt,
+      iterations: rounds,
+      hash: "SHA-256"
+    },
+    key,
+    256
+  );
+
+  return Array.from(new Uint8Array(bits))
+    .map(function(b) {
+      return b.toString(16).padStart(2, "0");
+    })
+    .join("");
+}
+
+async function setAdminPassword(env, password) {
+  await ensureSettingsTable(env);
+
+  const passwordText = String(password || "");
+  if (passwordText.length < 6) {
+    throw new Error("Password အနည်းဆုံး 6 လုံးထားပါ");
+  }
+
+  const saltBytes = crypto.getRandomValues(
+    new Uint8Array(16)
+  );
+
+  const salt = Array.from(saltBytes)
+    .map(function(b) {
+      return b.toString(16).padStart(2, "0");
+    })
+    .join("");
+
+  // Use a Worker-safe cost for newly created passwords.
+  const iterations = 10000;
+  const hash = await passwordHash(
+    passwordText,
+    salt,
+    iterations
+  );
+
+  // Format: salt:iterations:hash
+  const value = salt + ":" + iterations + ":" + hash;
+
+  // Update only the password setting row; do not touch any other settings.
+  await env.DB.prepare(`
+    INSERT INTO settings (setting_key, setting_value)
+    VALUES (?, ?)
+    ON CONFLICT(setting_key)
+    DO UPDATE SET setting_value = excluded.setting_value
+  `)
+    .bind(ADMIN_HASH_KEY, value)
+    .run();
+
+  const saved = await env.DB.prepare(`
+    SELECT setting_value
+    FROM settings
+    WHERE setting_key = ?
+  `)
+    .bind(ADMIN_HASH_KEY)
+    .first();
+
+  if (!saved || String(saved.setting_value) !== value) {
+    throw new Error("Admin password was not saved to D1");
+  }
+}
+
+async function verifyAdminPassword(env, password) {
+  await ensureSettingsTable(env);
+
+  const row = await env.DB.prepare(`
+    SELECT setting_value
+    FROM settings
+    WHERE setting_key = ?
+  `)
+    .bind(ADMIN_HASH_KEY)
+    .first();
+
+  // Bootstrap fallback is allowed ONLY before a D1 password record exists.
+  // Once D1 has a password record, the deployment secret must NOT remain a
+  // valid login password; otherwise changing the password would not actually
+  // invalidate the old password.
+  if (!row || !row.setting_value) {
+    return !!env.ADMIN_PASSWORD && await timingSafeTextEqual(password, env.ADMIN_PASSWORD);
+  }
+
+  const parts = String(row.setting_value).split(":");
+
+  let salt = "";
+  let iterations = 10000;
+  let storedHash = "";
+
+  // New format: salt:iterations:hash
+  if (
+    parts.length === 3 &&
+    /^[0-9a-fA-F]{32}$/.test(parts[0]) &&
+    /^\d+$/.test(parts[1]) &&
+    /^[0-9a-fA-F]{64}$/.test(parts[2])
+  ) {
+    salt = parts[0];
+    iterations = Number(parts[1]);
+    storedHash = parts[2];
+  }
+  // Old format: salt:hash (120,000 rounds)
+  else if (
+    parts.length === 2 &&
+    /^[0-9a-fA-F]{32}$/.test(parts[0]) &&
+    /^[0-9a-fA-F]{64}$/.test(parts[1])
+  ) {
+    salt = parts[0];
+    iterations = 120000;
+    storedHash = parts[1];
+  }
+
+  // A D1 password record exists, so ONLY the D1 password is accepted.
+  // Do not fall back to ADMIN_PASSWORD here: that would let the old password
+  // continue to log in after a successful password change.
+  if (salt && storedHash) {
+    return await timingSafeTextEqual(await passwordHash(password, salt, iterations), storedHash);
+  }
+
+  // Existing but invalid/corrupt D1 password record: fail closed.
+  return false;
+}
+
+async function checkAdminPassword(request, env) {
+  const password = request.headers.get("X-Admin-Password") || "";
+  if (password && env.OWNER_PASSWORD && await timingSafeTextEqual(password, env.OWNER_PASSWORD)) return {success:true,role:"owner"};
+  if (password && await verifyAdminPassword(env,password)) return {success:true,role:"admin"};
+  return {success:false,message:"Admin password မှားနေပါတယ်"};
 }
 
 async function protectAdminRead(request, env) {
@@ -3392,13 +3537,20 @@ button.red,.red{background:#cf2929}.green{background:#159447}.orange{background:
 <main class="wrap">
 <h1 class="admin-title">TIGER 2D ADMIN 🐯</h1>
 <section class="card">
-  <label>Admin Password</label>
+  <label>Owner / Admin Password</label>
   <input id="adminPassword" type="password" autocomplete="current-password" placeholder="Admin password" onkeydown="if(event.key==='Enter'){loadAdmin()}">
   <button type="button" data-admin-action onclick="loadAdmin()">Open Admin / Load Data</button>
   <button type="button" class="red" onclick="forgetAdminPassword()">Logout Admin</button>
   <div id="turnstileContainer"></div>
 </section>
 <nav class="links"><a href="/app" target="_blank" rel="noopener noreferrer">Open App</a><a href="/history" target="_blank" rel="noopener noreferrer">Result History</a></nav>
+<section class="card" id="passwordPanel" hidden>
+  <b id="passwordRole"></b>
+  <div id="currentPasswordRow"><label>Current Password</label><input id="currentPW" type="password" autocomplete="current-password"></div>
+  <label>New Admin Password</label><input id="newPW" type="password" autocomplete="new-password">
+  <label>Confirm Password</label><input id="confirmPW" type="password" autocomplete="new-password">
+  <button type="button" id="passwordSave" data-admin-action onclick="changePassword()">CHANGE PASSWORD</button>
+</section>
 <p id="message">Admin password ထည့်ပြီး ခလုတ်နှိပ်ပါ</p>
 
 <section class="card advanced-admin">
@@ -3511,6 +3663,7 @@ function rememberAdminPassword(){
   if(password){try{sessionStorage.setItem(ADMIN_PASSWORD_SESSION_KEY,password)}catch(error){console.error(error)}}
 }
 function forgetAdminPassword(){
+  el("passwordPanel").hidden=true; ["currentPW","newPW","confirmPW"].forEach(function(id){el(id).value=""});
   try{sessionStorage.removeItem(ADMIN_PASSWORD_SESSION_KEY)}catch(error){console.error(error)}
   el("adminPassword").value="";message("Admin Logout လုပ်ပြီး Password မှတ်ထားမှု ဖျက်ပြီးပါပြီ");
   el("adminPassword").focus();window.scrollTo({top:0,behavior:"smooth"});
@@ -3573,7 +3726,18 @@ async function secureRequest(path,body,options){
   }catch(error){message(error.message||"Request မအောင်မြင်ပါ");return null}
   finally{requestRunning=false;setButtonsDisabled(false);resetTurnstile()}
 }
+var passwordRole="";
+async function changePassword(){
+  var next=el("newPW").value;
+  var reset=passwordRole==="owner";
+  var data=await secureRequest(reset?"/api/admin/reset-admin-password":"/api/admin/change-password",{current_password:el("currentPW").value,new_password:next,confirm_password:el("confirmPW").value},{reload:false});
+  if(data&&data.success){
+    if(!reset){el("adminPassword").value=next;rememberAdminPassword()}
+    ["currentPW","newPW","confirmPW"].forEach(function(id){el(id).value=""});
+  }
+}
 async function loadAdmin(renderForm){
+  el("passwordPanel").hidden=true;
   if(renderForm===undefined){renderForm=true}
   if(!requirePassword()){return}
   try{
@@ -3588,6 +3752,11 @@ async function loadAdmin(renderForm){
       throw new Error("Admin password မှားနေပါတယ်။ ပြန်ထည့်ပါ။");
     }
     if(!response.ok||!adminState.success){throw new Error(adminState.message||"Data ဖွင့်မရပါ")}
+    passwordRole=adminState.role;
+    el("passwordPanel").hidden=!passwordRole;
+    el("passwordRole").textContent=passwordRole==="owner"?"OWNER":"ADMIN";
+    el("currentPasswordRow").hidden=passwordRole==="owner";
+    el("passwordSave").textContent=passwordRole==="owner"?"RESET ADMIN PASSWORD":"CHANGE PASSWORD";
     rememberAdminPassword();
     el("baseSet").value=adminState.baseSet;el("baseValue").value=adminState.baseValue;el("liveResult").textContent=adminState.live.result;
     var paused=adminState.live.status==="paused";
@@ -3791,6 +3960,21 @@ async function handleAdminRoute(request, env, url) {
   const denied = await protectAdmin(request, env, body);
   if (denied) {
     return denied;
+  }
+
+  if (["/api/admin/change-password", "/api/admin/reset-admin-password"].includes(url.pathname)) {
+    const auth = await checkAdminPassword(request, env);
+    const reset = url.pathname.endsWith("reset-admin-password");
+    const fail = (message,status=400) => jsonResponse({success:false,message},status);
+    if (auth.role !== (reset ? "owner" : "admin")) return fail("Permission denied",403);
+    const next = String(body.new_password || "");
+    const current = String(body.current_password || "");
+    if (next.length < 6 || next.length > 128 || next !== next.trim()) return fail("Password must be 6–128 characters, without outer spaces");
+    if (next !== String(body.confirm_password || "")) return fail("Password အသစ် နှစ်ခု မတူပါ");
+    if (env.OWNER_PASSWORD && await timingSafeTextEqual(next,env.OWNER_PASSWORD)) return fail("Owner password နှင့် မတူရပါ");
+    if (!reset && (!(await verifyAdminPassword(env,current)) || current === next)) return fail("လက်ရှိ Password မှားနေသည် သို့မဟုတ် အသစ်နှင့်တူနေသည်");
+    await setAdminPassword(env,next);
+    return jsonResponse({success:true,message:"Admin Password ပြောင်းပြီးပါပြီ"});
   }
 
   if (url.pathname === "/api/admin/backup/export") {
@@ -4240,6 +4424,7 @@ async function handleRequest(request, env) {
 
       return jsonResponse({
         success: true,
+        role: (await checkAdminPassword(request, env)).role,
         serverNow: Date.now(),
         date: state.date,
         live,
