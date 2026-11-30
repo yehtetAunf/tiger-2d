@@ -2329,6 +2329,18 @@ html,body,.app-viewport{background:#030415!important;color:white!important}.app-
 .history-button{min-height:8cqw!important;height:8cqw!important;padding:0!important;margin:0!important;font-size:3cqw!important}
 .app-shell{padding-bottom:14cqw!important}
 .round-card,.round-card.tone-1,.round-card.tone-2,.round-card.tone-3,.round-card.tone-4,.round-card.tone-5,.round-card.tone-6{background:transparent!important}
+
+/* Fill the available portrait viewport, including the history controls. */
+.app-shell{width:100%!important;max-width:753px!important;height:100dvh!important;padding-bottom:0!important;display:flex!important;flex-direction:column!important}
+.wrap{aspect-ratio:auto!important;height:calc(100dvh - 56px)!important;min-height:0!important;flex:none!important}
+.wrap>.source-note{height:20px!important;font-size:clamp(8px,2.4cqw,12px)!important}
+.bottom-actions{top:calc(100% + 20px)!important}
+.history-button{height:32px!important;min-height:32px!important}
+.status{top:1.3dvh!important;height:4dvh!important;font-size:min(3.1cqw,1.8dvh)!important}
+.big{font-size:min(23cqw,11dvh)!important}
+.round-number,.round-number.waiting{font-size:min(13cqw,6dvh)!important}
+.updated{font-size:min(3.6cqw,1.8dvh)!important}
+.market-value{font-size:min(4.2cqw,2dvh)!important}
 </style>
 </head>
 <body oncopy="return false" oncut="return false" oncontextmenu="return false" onselectstart="return false" ondragstart="return false">
