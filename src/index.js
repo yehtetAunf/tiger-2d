@@ -1085,6 +1085,7 @@ async function getMarketData() {
       marketCache = {at:Date.now(),data};
       return data;
     } catch (error) {
+      console.error("MARKET_API_ERROR", error instanceof Error ? error.message : String(error));
       return {set:"--",value:"--",result:"?",status:"waiting",updatedAt:"",resumeAtMs:0};
     } finally { marketPending = null; }
   })();
