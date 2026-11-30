@@ -9,7 +9,7 @@
     "TURNSTILE_SITE_KEY": "REPLACE_WITH_TIGER_SITE_KEY"
   },
   "triggers": {
-    "crons": ["* * * * *"]
+    "crons": []
   },
   "assets": {
     "directory": "./public",
