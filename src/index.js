@@ -3531,18 +3531,35 @@ button.red,.red{background:#cf2929}.green{background:#159447}.orange{background:
 .reference-round-select{margin-bottom:8px}
 .advanced-admin{display:none!important}
 @media(max-width:620px){body{padding:10px}.wrap{max-width:none}.grid,.grid3{grid-template-columns:1fr}.links{grid-template-columns:1fr 1fr}.card{padding:16px;border-radius:25px}.old-grid{grid-template-columns:1fr 1fr}.section-title{font-size:28px}}
+[hidden]{display:none!important}
+body.login-mode{padding:0;background:#081925;color:#fff}
+.login-mode .wrap{max-width:none;min-height:100vh;position:relative;display:flex;flex-direction:column}
+.login-mode .admin-title{margin:0;padding:24px 8.5%;background:none;color:#fff;text-align:left;font-size:clamp(28px,8vw,40px);font-weight:500;letter-spacing:0}
+.login-mode .admin-title span{color:#ffcb35}
+.login-mode #loginCard{width:83%;max-width:440px;margin:auto auto;transform:translateY(-1vh);padding:36px 7%;background:#192536;border:1px solid #354354;border-radius:26px;color:#fff}
+#loginHeading,#loginError{display:none}
+.login-mode #loginHeading{display:block;text-align:center;font-size:clamp(26px,7vw,36px);font-weight:500;margin:0 0 34px}
+.login-mode #loginCard label{font-size:18px}
+.login-mode #adminPassword{background:#f5f5f5;border:1px solid #86a6c4;border-radius:18px;min-height:66px;font-size:22px;margin-top:12px}
+.login-mode #loginButton{background:#2d68d8;border-radius:13px;min-height:62px;margin-top:20px;font-size:20px}
+.login-mode #loginLogout,.login-mode #adminContent{display:none!important}
+.login-mode #loginError{display:block;color:#ffb5b5;font-size:14px;min-height:18px;margin:12px 0 0;text-align:center}
+body:not(.login-mode) #loginCard{display:none}
 </style>
 </head>
-<body>
+<body class="login-mode">
 <main class="wrap">
-<h1 class="admin-title">TIGER 2D ADMIN 🐯</h1>
-<section class="card">
-  <label>Owner / Admin Password</label>
-  <input id="adminPassword" type="password" autocomplete="current-password" placeholder="Admin password" onkeydown="if(event.key==='Enter'){loadAdmin()}">
-  <button type="button" data-admin-action onclick="loadAdmin()">Open Admin / Load Data</button>
-  <button type="button" class="red" onclick="forgetAdminPassword()">Logout Admin</button>
+<h1 class="admin-title">Tiger <span>2D</span> Admin</h1>
+<section class="card" id="loginCard">
+  <h2 id="loginHeading">Tiger 2D Login</h2>
+  <label for="adminPassword">Password</label>
+  <input id="adminPassword" type="password" autocomplete="current-password" placeholder="Password" onkeydown="if(event.key==='Enter'){loadAdmin()}">
+  <button type="button" id="loginButton" data-admin-action onclick="loadAdmin()">Login</button>
+  <p id="loginError" role="alert"></p>
+  <button type="button" id="loginLogout" class="red" onclick="forgetAdminPassword()">Logout Admin</button>
   <div id="turnstileContainer"></div>
 </section>
+<div id="adminContent" hidden>
 <nav class="links"><a href="/app" target="_blank" rel="noopener noreferrer">Open App</a><a href="/history" target="_blank" rel="noopener noreferrer">Result History</a></nav>
 <section class="card" id="passwordPanel" hidden>
   <b id="passwordRole"></b>
@@ -3618,6 +3635,7 @@ button.red,.red{background:#cf2929}.green{background:#159447}.orange{background:
   <button type="button" data-admin-action onclick="checkErrors()" style="background:#fff7e8;color:#b55b00">Check Error</button>
   <button type="button" onclick="forgetAdminPassword()">Logout</button>
 </div>
+</div>
 </main>
 <script>
 var TURNSTILE_SITE_KEY=__SITE_KEY__;
@@ -3626,7 +3644,9 @@ var adminState=null,widgetId=null,tokenPromise=null,tokenTimer=null,requestRunni
 var ADMIN_PASSWORD_SESSION_KEY="tiger2d_admin_password_session";
 
 function el(id){return document.getElementById(id)}
-function message(text){el("message").textContent=text||""}
+function message(text){el("message").textContent=text||"";if(document.body.classList.contains("login-mode")){el("loginError").textContent=text||""}}
+function lockLogin(){document.body.classList.add("login-mode");el("adminContent").hidden=true;passwordRole="";adminState=null;}
+function unlockLogin(){document.body.classList.remove("login-mode");el("adminContent").hidden=false;el("loginError").textContent="";}
 function esc(value){return String(value??"").replace(/[&<>"']/g,function(char){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]})}
 function todayYangon(){
   var parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Yangon",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
@@ -3663,6 +3683,7 @@ function rememberAdminPassword(){
   if(password){try{sessionStorage.setItem(ADMIN_PASSWORD_SESSION_KEY,password)}catch(error){console.error(error)}}
 }
 function forgetAdminPassword(){
+  lockLogin();
   el("passwordPanel").hidden=true; ["currentPW","newPW","confirmPW"].forEach(function(id){el(id).value=""});
   try{sessionStorage.removeItem(ADMIN_PASSWORD_SESSION_KEY)}catch(error){console.error(error)}
   el("adminPassword").value="";message("Admin Logout လုပ်ပြီး Password မှတ်ထားမှု ဖျက်ပြီးပါပြီ");
@@ -3716,7 +3737,7 @@ async function secureRequest(path,body,options){
     var response=await fetch(path,{method:"POST",headers:headers(makeRequestId()),body:JSON.stringify(body)});
     var data=await response.json();
     if(response.status===401){
-      sessionStorage.removeItem(ADMIN_PASSWORD_SESSION_KEY);el("adminPassword").value="";
+      sessionStorage.removeItem(ADMIN_PASSWORD_SESSION_KEY);el("adminPassword").value="";lockLogin();
       message("Admin password မှားနေပါတယ်။ ပြန်ထည့်ပါ။");return data;
     }
     if(!response.ok||!data.success){throw new Error(data.message||"မအောင်မြင်ပါ")}
@@ -3748,11 +3769,12 @@ async function loadAdmin(renderForm){
     adminState=await response.json();
     if(response.status===401){
       sessionStorage.removeItem(ADMIN_PASSWORD_SESSION_KEY);
-      el("adminPassword").value="";
+      el("adminPassword").value="";lockLogin();
       throw new Error("Admin password မှားနေပါတယ်။ ပြန်ထည့်ပါ။");
     }
     if(!response.ok||!adminState.success){throw new Error(adminState.message||"Data ဖွင့်မရပါ")}
     passwordRole=adminState.role;
+    unlockLogin();
     el("passwordPanel").hidden=!passwordRole;
     el("passwordRole").textContent=passwordRole==="owner"?"OWNER":"ADMIN";
     el("currentPasswordRow").hidden=passwordRole==="owner";
@@ -3947,7 +3969,7 @@ el("oldHistoryDate").addEventListener("change",loadOldHistoryPresets);
 el("historyEditDate").value=todayYangon();
 renderOldInputs();renderHistoryRoundOptions();
 if(el("adminPassword").value.trim()){loadAdmin()}
-else{message("Admin password ထည့်ပြီး Open Admin / Load Data ကိုနှိပ်ပါ")}
+else{el("loginError").textContent=""}
 </script>
 </body>
 </html>`;
