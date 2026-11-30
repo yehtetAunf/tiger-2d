@@ -1069,7 +1069,28 @@ async function restoreBackup(env, backup, mode) {
   };
 }
 
-function getLiveData(live) {
+let marketCache = null;
+let marketPending = null;
+async function getMarketData() {
+  if (marketCache && Date.now() - marketCache.at < 10000) return marketCache.data;
+  if (!marketPending) marketPending = (async () => {
+    try {
+      const response = await fetch("https://data-api.binance.vision/api/v3/ticker/24hr?symbol=ETHUSDT", {signal: AbortSignal.timeout(5000)});
+      if (!response.ok) throw new Error("Market HTTP " + response.status);
+      const ticker = await response.json();
+      if (ticker.symbol !== "ETHUSDT" || !Number.isFinite(Number(ticker.lastPrice)) || Number(ticker.lastPrice) <= 0 || !Number.isFinite(Number(ticker.volume)) || Number(ticker.volume) <= 0) throw new Error("Invalid market data");
+      const set = Number(ticker.lastPrice).toFixed(2);
+      const value = Number(ticker.volume).toFixed(2);
+      const data = {set, value, result: calculate2D(set,value), status:"market", updatedAt:yangonNowText(), resumeAtMs:0};
+      marketCache = {at:Date.now(),data};
+      return data;
+    } catch (error) {
+      return {set:"--",value:"--",result:"?",status:"waiting",updatedAt:"",resumeAtMs:0};
+    } finally { marketPending = null; }
+  })();
+  return marketPending;
+}
+async function getLiveData(live) {
   const now = Date.now();
 
   if (
@@ -1098,14 +1119,15 @@ function getLiveData(live) {
   }
 
   // External API intentionally disconnected. No fabricated live market values.
-  return {set:'--',value:'--',result:'?',status:'waiting',updatedAt:'',resumeAtMs:0};
+  return getMarketData();
 }
 
 function getPublicStatus(state, live) {
+  if (live.status === "market") return {code:"active",label:"CRYPTO LIVE",detail:""};
   if (live.status === "published") {
     return {
       code: "published",
-      label: "ADMIN PUBLISHED",
+      label: "ADMIN RESULT",
       detail: ""
     };
   }
@@ -2355,7 +2377,7 @@ html,body,.app-viewport{background:#030415!important;color:white!important}.app-
     <span id="statusText">LOADING</span><span class="status-wave">⌁</span><span class="status-dot"></span>
   </div>
 </header>
-<main class="wrap"><div class="source-note">API NOT CONNECTED · ADMIN-SET RESULTS · NOT OFFICIAL SET</div>
+<main class="wrap"><div class="source-note">ETH/USDT PRICE &amp; 24H VOLUME · ADMIN RESULTS SEPARATE · NOT SET</div>
   <section class="hero-card">
     <div class="update-label"><span class="clock-icon" aria-hidden="true"></span>LAST UPDATED</div>
     <div id="statusDetail" class="status-detail"></div>
@@ -3851,7 +3873,7 @@ async function handleAdminRoute(request, env, url) {
     const state = await getState(env);
 
     if (state.live.status === "active") {
-      const current = getLiveData(state.live);
+      const current = await getLiveData(state.live);
       state.live.status = "paused";
       state.live.frozen = {
         set: current.set,
@@ -4209,7 +4231,7 @@ async function handleRequest(request, env) {
       }
 
       const state = await getState(env);
-      const live = getLiveData(state.live);
+      const live = await getLiveData(state.live);
 
       return jsonResponse({
         success: true,
@@ -4266,7 +4288,7 @@ async function handleRequest(request, env) {
         await logServerError(env, publishError, request, { source: "public_state_publish_fallback" });
         state = await getState(env);
       }
-      const live = getLiveData(state.live);
+      const live = await getLiveData(state.live);
       const nextAutoPublishAtMs = getNextAutoPublishAtMs(state);
       const publicRounds = await getPublicRounds(env, state);
       return jsonResponse({
