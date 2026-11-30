@@ -11,4 +11,4 @@ No KV, Durable Objects or external market API. Manual/admin results are labeled.
 
 User /app; Admin /admin; History /history. Cron runs every minute; public polling also checks schedules. Exact-second publishing is not guaranteed. D1 stores existing state/history/log records in a keyed SQL table. Staging and concurrent-request testing are required before production. UI remains the V1 approximation; real viewer count is not implemented.
 
-Crypto update: public Binance ETHUSDT ticker, price and 24h base volume, indicative derived number only. Admin results remain separately labeled. Cron disabled for free account limit; request-driven maintenance only.
+Crypto update: public Kraken ETH/USD ticker, price and 24h base volume, indicative derived number only. Admin results remain separately labeled. Cron disabled for free account limit; request-driven maintenance only.
